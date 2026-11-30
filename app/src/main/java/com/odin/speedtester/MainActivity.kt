@@ -7,9 +7,9 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import kotlinx.coroutines.*
+import libv2ray.CoreCallbackHandler
+import libv2ray.CoreController
 import libv2ray.Libv2ray
-import libv2ray.V2RayPoint
-import libv2ray.V2RayVPNServiceSupportsSet
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okio.BufferedSink
@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
         tvStatus = findViewById(R.id.tvStatus)
         tvResults = findViewById(R.id.tvResults)
 
-        Libv2ray.initV2Env(filesDir.absolutePath, "")
+        Libv2ray.initCoreEnv(filesDir.absolutePath, "")
 
         btnStart.setOnClickListener {
             val input = etConfigs.text.toString().trim()
@@ -136,7 +136,7 @@ class MainActivity : AppCompatActivity() {
     private fun resolveInputLines(input: String): List<String> {
         val trimmed = input.trim()
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            withContextMainStatus("Fetching subscription link...")
+            runOnUiThread { tvStatus.text = "Fetching subscription link..." }
             val client = OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
@@ -153,24 +153,18 @@ class MainActivity : AppCompatActivity() {
         return trimmed.lines().map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    private fun withContextMainStatus(msg: String) {
-        runOnUiThread { tvStatus.text = msg }
-    }
-
     private fun runSingleNodeTest(node: NodeConfig, socksPort: Int): String {
         val xrayJson = buildXrayJson(node, socksPort)
-        val point: V2RayPoint = Libv2ray.newV2RayPoint(object : V2RayVPNServiceSupportsSet {
+        val controller: CoreController = Libv2ray.newCoreController(object : CoreCallbackHandler {
             override fun shutdown(): Long = 0
             override fun prepare(): Long = 0
             override fun protect(l: Long): Boolean = true
             override fun onEmitStatus(l: Long, s: String?): Long = 0
-            override fun setup(s: String): Long = 0
-        }, false)
+            override fun startup(): Long = 0
+        })
 
         return try {
-            point.configureFileContent = xrayJson
-            point.domainName = "${node.address}:${node.port}"
-            point.runLoop(false)
+            controller.startLoop(xrayJson)
             Thread.sleep(1500)
 
             val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
@@ -246,7 +240,7 @@ class MainActivity : AppCompatActivity() {
             "FAILED (${e.javaClass.simpleName})"
         } finally {
             try {
-                if (point.isRunning) point.stopLoop()
+                if (controller.isRunning) controller.stopLoop()
             } catch (_: Exception) {
             }
         }
