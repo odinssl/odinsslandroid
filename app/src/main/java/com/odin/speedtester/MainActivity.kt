@@ -157,14 +157,12 @@ class MainActivity : AppCompatActivity() {
         val xrayJson = buildXrayJson(node, socksPort)
         val controller: CoreController = Libv2ray.newCoreController(object : CoreCallbackHandler {
             override fun shutdown(): Long = 0
-            override fun prepare(): Long = 0
-            override fun protect(l: Long): Boolean = true
-            override fun onEmitStatus(l: Long, s: String?): Long = 0
             override fun startup(): Long = 0
+            override fun onEmitStatus(l: Long, s: String?): Long = 0
         })
 
         return try {
-            controller.startLoop(xrayJson)
+            controller.startLoop(xrayJson, 0)
             Thread.sleep(1500)
 
             val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
